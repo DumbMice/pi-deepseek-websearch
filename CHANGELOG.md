@@ -6,6 +6,19 @@ All notable changes to this extension are documented in this file. The format fo
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-07
+
+### Changed
+
+- Re-verified against pi **1.8.0** (was 1.6.1). Its breaking changes — install-telemetry removal
+  (1.7.0), `getShellConfig()` `commandTransport`, `SessionManager.open()` session-dir semantics and
+  the OpenRouter image API rename (1.8.0) — touch no surface this package uses. `PI_API_SNAPSHOT`
+  moves to 2026-12-07.
+- Re-checked DeepSeek's Search & Fetch documentation (`DOCS_SNAPSHOT` → 2026-12-07). The API contract is
+  unchanged; the billing prose now separates server-side tool searches (not billed, model tokens only)
+  from direct client calls to these APIs (billed at $0.75 per 1,000), which is our path. No runtime
+  change.
+
 ## [0.1.9] - 2026-11-16
 
 ### Changed
@@ -129,7 +142,8 @@ results are not billed. Validated against the DeepSeek API documentation as of 2
 - `deepseek_fetch` rejects local and private targets and never unescapes inside code.
 
 
-[Unreleased]: https://github.com/DumbMice/pi-deepseek-websearch/compare/v0.1.9...HEAD
+[Unreleased]: https://github.com/DumbMice/pi-deepseek-websearch/compare/v0.1.10...HEAD
+[0.1.10]: https://github.com/DumbMice/pi-deepseek-websearch/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/DumbMice/pi-deepseek-websearch/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/DumbMice/pi-deepseek-websearch/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/DumbMice/pi-deepseek-websearch/compare/v0.1.6...v0.1.7
