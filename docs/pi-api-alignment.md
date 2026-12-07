@@ -5,12 +5,12 @@ versions that was established against.
 
 | Component | Tested version | Recorded in |
 |---|---|---|
-| `@earendil-works/pi-coding-agent` | **1.6.1** | `PI_API_SNAPSHOT` in `src/index.ts` |
-| `@earendil-works/pi-schema` (tool validation) | ships with pi 1.6.1 | this file (notes below) |
+| `@earendil-works/pi-coding-agent` | **1.8.0** | `PI_API_SNAPSHOT` in `src/index.ts` |
+| `@earendil-works/pi-schema` (tool validation) | ships with pi 1.8.0 | this file (notes below) |
 | Node | 22.23.2 (tested); floor 22.19, the floor pi itself requires | `package.json` `engines`, README *Install* |
-| DeepSeek Search & Fetch API | docs snapshot 2026-11-12 | `DOCS_SNAPSHOT`; see `docs/docs-alignment.md` |
+| DeepSeek Search & Fetch API | docs snapshot 2026-12-07 | `DOCS_SNAPSHOT`; see `docs/docs-alignment.md` |
 
-Last verified **2026-11-16**. Bump a row here, its constant where one exists, and the README
+Last verified **2026-12-07**. Bump a row here, its constant where one exists, and the README
 *Install* line in the same commit as the change that depends on it.
 
 ## What this extension actually uses
@@ -41,12 +41,14 @@ web-tools-only today, and DeepSeek says the Search API will gain it later — wa
    optional property dropped). This package uses only JSON Schema keywords, so nothing was lost, and
    the coercion is a net improvement: `allowed_domains: "example.com"` now arrives as
    `["example.com"]` instead of being rejected.
-2. **1.6.x's breaking changes do not touch this package.** They cover `render()` returning
-   `readonly string[]` (and `Container` caching), `after_provider_response` now also firing for HTTP
-   errors and retried attempts, and a `blockedKind` option on `ctx.ui` dialogs. This package registers
-   no renderers, components, hooks or dialogs.
-3. **1.5.2's breaking changes did not apply either** (grep context lines, empty `"tools": []` arrays,
-   markdown-transformer options); 1.5.1 and 1.5.2 were both verified.
+2. **1.7.x and 1.8.0's breaking changes do not touch this package.** They cover install-telemetry
+   removal (1.7.0), `getShellConfig()` `commandTransport` for Windows shells, `SessionManager.open()`
+   session-directory semantics, and the OpenRouter image API rename (1.8.0). This package registers no
+   shell, session, renderer, component, hook or dialog surfaces.
+3. **Earlier breaking changes did not apply either**: `render()` returning `readonly string[]` and the
+   `blockedKind` dialog option (1.6.x), `after_provider_response` firing for HTTP errors and retries
+   (1.6.x), `GrepOperations.readFile` context lines, empty `"tools": []` arrays and markdown-transformer
+   options (1.5.2). pi 1.5.1, 1.5.2, 1.6.1 and 1.8.0 have been verified.
 4. **Package changelogs are read from the package root by 1.5.x and later.** `CHANGELOG.md` uses the required
    `## [x.y.z]` headings, so extension updates surface our notes without a `pi.changelogPath` entry.
 5. **Node floor.** pi declares `>=22.19.0` (both tested releases); this package declares the same floor, because it
