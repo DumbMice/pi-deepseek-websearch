@@ -6,6 +6,19 @@ All notable changes to this extension are documented in this file. The format fo
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
+### Changed
+
+- Adapted to DeepSeek's 2026-12-23 docs revision: `query` and `ori_question` are now limited to
+  **10,000** Unicode characters, up from 128. `MAX_QUERY_CHARS` and `MAX_ORI_QUESTION_CHARS` follow
+  it, error messages and the tool parameter descriptions use the constants, and the trimming logic is
+  unchanged — it simply triggers far later. Verified live: a 238-character query is accepted
+  untrimmed. `DOCS_SNAPSHOT` moves to 2026-12-23.
+- Re-verified against pi **1.11.0** (was 1.8.0). The only breaking change in the span is 1.10.0
+  (`codemode`'s `reachesTools` returns no tools for tools registered late); both tools here register
+  synchronously in the factory. `PI_API_SNAPSHOT` moves to 2026-12-23.
+
 ## [0.1.10] - 2026-12-07
 
 ### Changed
@@ -142,7 +155,8 @@ results are not billed. Validated against the DeepSeek API documentation as of 2
 - `deepseek_fetch` rejects local and private targets and never unescapes inside code.
 
 
-[Unreleased]: https://github.com/DumbMice/pi-deepseek-websearch/compare/v0.1.10...HEAD
+[Unreleased]: https://github.com/DumbMice/pi-deepseek-websearch/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/DumbMice/pi-deepseek-websearch/compare/v0.1.10...v0.2.0
 [0.1.10]: https://github.com/DumbMice/pi-deepseek-websearch/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/DumbMice/pi-deepseek-websearch/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/DumbMice/pi-deepseek-websearch/compare/v0.1.7...v0.1.8
