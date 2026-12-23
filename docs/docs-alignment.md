@@ -28,7 +28,7 @@ output are marked _(silent)_; everything else is observable in the reply or in `
 6. results without an `http(s)` URL are discarded defensively — the count is reported and the price
    still reflects the raw response;
 7. `site_icon` is surfaced as `siteIcon` in `details` but not rendered;
-8. `ori_question` longer than 128 code points is cut, and the cut is reported in the output and
+8. `ori_question` longer than 10,000 code points is cut, and the cut is reported in the output and
    `details`;
 9. `deepseek_fetch` blocks local and private addresses (the docs impose no such rule). IPv6 forms
    beyond `::ffff:`, `::/96` and NAT64 `64:ff9b::/96` — 6to4 and RFC 8215 — are out of scope;
@@ -50,7 +50,7 @@ output are marked _(silent)_; everything else is observable in the reply or in `
     unbilled) _(silent)_;
 17. `retry-after` support is an inference — the docs never mention the header — and the delay is
     capped at 5 s _(silent)_;
-18. the 128- and 8192-character limits are counted in code points. The docs say "1 to 128 Unicode
+18. the 10,000- and 8192-character limits are counted in code points. The docs say "1 to 10000 Unicode
     characters" for `query` and "characters" elsewhere, without fixing code points versus UTF-16
     units _(silent)_;
 19. client request timeouts are 30 s (search) and 60 s (fetch) **per attempt**, so a call that keeps

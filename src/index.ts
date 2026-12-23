@@ -4,7 +4,7 @@
  * Why this exists: pi-web-access maps DeepSeek's Search API onto a generic provider
  * interface, which drops `date`, `authority` and `rerank_score`, never sends
  * `ori_question`, clamps results to 20 without exposing `count`, does not retry, and
- * fails the whole call (without routing onward) on queries over 128 characters.
+ * fails the whole call (without routing onward) on queries over the API's length limit.
  * This extension registers its own tools, so it coexists with pi-web-access.
  *
  * Tools:
@@ -15,21 +15,21 @@
  * Endpoint override: PI_DEEPSEEK_BASE_URL, then DEEPSEEK_SEARCH_BASE_URL.
  *
  * Docs: https://api-docs.deepseek.com/guides/search
- * API reference snapshot used for validation: 2026-12-07.
+ * API reference snapshot used for validation: 2026-12-23.
  */
 
 import { isIP } from "node:net";
 
-export const DOCS_SNAPSHOT = "2026-12-07";
-export const PI_API_SNAPSHOT = "2026-12-07";
+export const DOCS_SNAPSHOT = "2026-12-23";
+export const PI_API_SNAPSHOT = "2026-12-23";
 export const PRICE_PER_SUCCESSFUL_REQUEST_USD = 0.00075;
-export const MAX_QUERY_CHARS = 128;
+export const MAX_QUERY_CHARS = 10_000;
 
 const DEFAULT_BASE_URL = "https://api.deepseek.com";
 const SEARCH_TIMEOUT_MS = 30_000;
 const FETCH_TIMEOUT_MS = 60_000;
 const MAX_ATTEMPTS = 3;
-const MAX_ORI_QUESTION_CHARS = 128;
+export const MAX_ORI_QUESTION_CHARS = 10_000;
 const MAX_RESULT_CONTENT_CHARS = 4_000;
 const DEFAULT_FETCH_MAX_CHARS = 20_000;
 
@@ -243,7 +243,7 @@ async function postDeepSeek<T>(
 /* ------------------------------------------------------------------- query */
 
 /**
- * Fit the assembled query into the API's hard limit (docs: 1-128 Unicode characters,
+ * Fit the assembled query into the API's hard limit (docs: 1-10000 Unicode characters,
  * operators included). Filters are explicit constraints, so they are kept and the
  * free-text part is shortened instead. Every removal is reported.
  */
@@ -287,7 +287,7 @@ export function fitQuery(options: SearchOptions): { query: string; dropped: stri
 			names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]!;
 		throw new Error(
 			`The ${named} ${names.length > 1 ? "filters need" : "filter needs"} ${filterCost} characters ` +
-				"of the 128-character query limit, leaving no room for the search text. " +
+				`of the ${MAX_QUERY_CHARS}-character query limit, leaving no room for the search text. ` +
 				"Shorten the filter values or remove a filter.",
 		);
 	}
@@ -342,8 +342,8 @@ export function fitQuery(options: SearchOptions): { query: string; dropped: stri
 		}
 		if (cut === "" && filters.length === 0) {
 			throw new Error(
-				"The query has no searchable text within the 128-character limit — it consists only of " +
-					"operators or punctuation. Add search terms.",
+				`The query has no searchable text within the ${MAX_QUERY_CHARS}-character limit — it consists ` +
+					"only of operators or punctuation. Add search terms.",
 			);
 		}
 		query = join([cut], filters);
@@ -352,7 +352,7 @@ export function fitQuery(options: SearchOptions): { query: string; dropped: stri
 	return { query, dropped };
 }
 
-/** Docs: 1-128 Unicode characters and must not be all whitespace. */
+/** Docs: 1-10000 Unicode characters and must not be all whitespace. */
 export function assertQueryText(value: string): string {
 	const trimmed = value.trim();
 	if (trimmed.length === 0) throw new Error("query must not be empty or all whitespace.");
@@ -522,7 +522,7 @@ const SEARCH_SCHEMA = {
 			type: "string",
 			minLength: 1,
 			description:
-				'Search query. Supports operators: "exact phrase", -word, -"phrase", site:a.com OR site:b.com, -site:c.com, lang:en,zh, after:2025-01-01, before:2026-06-01. Queries are capped at 128 chars including operators; anything longer is trimmed automatically (trailing words are removed, filters are kept) and the removals are reported in the output — do not pre-shorten.',
+				`Search query. Supports operators: "exact phrase", -word, -"phrase", site:a.com OR site:b.com, -site:c.com, lang:en,zh, after:2025-01-01, before:2026-06-01. Queries are capped at ${MAX_QUERY_CHARS} chars including operators; anything longer is trimmed automatically (trailing words are removed, filters are kept) and the removals are reported in the output — do not pre-shorten.`,
 		},
 		count: {
 			type: "integer",
@@ -533,7 +533,7 @@ const SEARCH_SCHEMA = {
 		ori_question: {
 			type: "string",
 			description:
-				"The user's original question. Improves query understanding and ranking; pass it as-is even if the query is a shortened form. Values over 128 characters are cut and the cut is reported; this ranking signal is unavailable through generic web-search wrappers.",
+				`The user's original question. Improves query understanding and ranking; pass it as-is even if the query is a shortened form. Values over ${MAX_ORI_QUESTION_CHARS} characters are cut and the cut is reported; this ranking signal is unavailable through generic web-search wrappers.`,
 		},
 		need_content: {
 			type: "boolean",
@@ -544,13 +544,13 @@ const SEARCH_SCHEMA = {
 			type: "array",
 			items: { type: "string" },
 			description:
-				"Restrict results to these domains (compiled into site: OR site:). Counts toward the 128-char query cap and is never dropped by trimming; if the filters leave no room for the query text, the call fails before any request.",
+				`Restrict results to these domains (compiled into site: OR site:). Counts toward the ${MAX_QUERY_CHARS}-char query cap and is never dropped by trimming; if the filters leave no room for the query text, the call fails before any request.`,
 		},
 		blocked_domains: {
 			type: "array",
 			items: { type: "string" },
 			description:
-				"Exclude these domains (compiled into -site:). Counts toward the 128-char query cap and is never dropped by trimming; if the filters leave no room for the query text, the call fails before any request.",
+				`Exclude these domains (compiled into -site:). Counts toward the ${MAX_QUERY_CHARS}-char query cap and is never dropped by trimming; if the filters leave no room for the query text, the call fails before any request.`,
 		},
 		lang: { type: "string", description: 'Language codes, e.g. "zh,en" (becomes lang:).' },
 		recency: {

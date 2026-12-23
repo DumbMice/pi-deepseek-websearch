@@ -51,7 +51,7 @@ pi install git:github.com/DumbMice/pi-deepseek-websearch
 
 Requirements:
 
-- **pi 1.8.0** (tested).
+- **pi 1.11.0** (tested).
 - Node >= 22.19, the floor pi itself requires.
 - A DeepSeek key, from pi's `deepseek` provider (`/login`) or the `DEEPSEEK_API_KEY` variable. Create
   one at <https://platform.deepseek.com/api_keys>.
@@ -59,7 +59,7 @@ Requirements:
   trailing slash or `/v1` suffix is stripped. The bare `DEEPSEEK_BASE_URL` is ignored on purpose,
   because other tools point it at an OpenAI-compatible `/v1` root.
 
-Last verified 2026-12-07; the table and what was checked is in
+Last verified 2026-12-23; the table and what was checked is in
 [docs/pi-api-alignment.md](https://github.com/DumbMice/pi-deepseek-websearch/blob/main/docs/pi-api-alignment.md).
 
 Confirm registration by starting `pi` and asking *"use deepseek_search to look up the DeepSeek API
@@ -71,11 +71,11 @@ pricing"*; the reply begins with a `DeepSeek search · N result(s)` header.
 
 | Parameter | Type | Notes |
 |---|---|---|
-| `query` | string, required | capped at 128 characters, operators included |
+| `query` | string, required | capped at 10,000 characters, operators included |
 | `count` | integer 1–50 | default 10 |
-| `ori_question` | string | the user's question, used for ranking; values over 128 characters are cut and the cut is reported |
+| `ori_question` | string | the user's question, used for ranking; values over 10,000 characters are cut and the cut is reported |
 | `need_content` | boolean | return extracted page text when available, otherwise the summary or snippet; 4,000 characters per result, truncation reported |
-| `allowed_domains` | string[] | compiled to `site:` clauses; counts toward the 128-character cap |
+| `allowed_domains` | string[] | compiled to `site:` clauses; counts toward the 10,000-character cap |
 | `blocked_domains` | string[] | compiled to `-site:` clauses; counts toward the cap |
 | `lang` | string | e.g. `"zh,en"` becomes `lang:zh,en` |
 | `recency` | `day` \| `week` \| `month` \| `year` | compiled to `after:<date>` |
@@ -113,7 +113,7 @@ an error, not as an empty success.
 
 ## Behaviour to expect
 
-- **Long queries are trimmed, not rejected.** The 128-character cap includes operators. When a query
+- **Long queries are trimmed, not rejected.** The 10,000-character cap includes operators. When a query
   is shortened, trailing words are removed and the filters are kept (a single word or quoted
   phrase longer than the remaining room is cut); the reply names what went and prints the final query. If the filters alone
   leave no room for search text, the call fails before any request — shorten the domain list or
@@ -135,7 +135,7 @@ an error, not as an empty success.
   placed directly in `~/.pi/agent/extensions/` — then `/reload`.
 - **`DeepSeek API key not found`.** Create a key at <https://platform.deepseek.com/api_keys>,
   configure pi's `deepseek` provider with `/login`, or set `DEEPSEEK_API_KEY`.
-- **The output says `trimmed to fit 128 chars`.** The request was shortened; shorten the query or drop
+- **The output says `trimmed to fit 10000 chars`.** The request was shortened; shorten the query or drop
   filters to avoid it.
 
 ## Further reading

@@ -46,7 +46,7 @@ README text, the matching `docs/docs-alignment.md` entry (or marking that item s
   no-runtime-dependencies rule. Do not replace them with `Type.Object` imports.
 - **A fitting query is never rewritten.** `fitQuery` returns the caller's text untouched when it fits,
   apart from stripped leading/trailing whitespace. Only an over-long query is tokenised and trimmed.
-- **Filters are constraints; words are expendable.** When the assembled query exceeds 128 characters,
+- **Filters are constraints; words are expendable.** When the assembled query exceeds 10,000 characters,
   keep every filter and remove trailing words; cut one indivisible token by code point only if it
   alone exceeds the remaining budget. If the filters leave no room for search text, fail before the
   request. Drop a dangling operator or unmatched quote, and record every removal in `dropped`.
@@ -59,7 +59,7 @@ README text, the matching `docs/docs-alignment.md` entry (or marking that item s
 - **Abort is not failure.** The caller's abort reason is preserved on every path, including retry
   backoff, and an already-aborted signal issues no request.
 - **Never trust response field types.** `formatResult` degrades per field instead of failing the call.
-- **Code points, not UTF-16 units.** Every documented length cap (`128`, `8192`, `max_chars`, the
+- **Code points, not UTF-16 units.** Every documented length cap (`10,000`, `8192`, `max_chars`, the
   4,000-character result body) uses `Array.from`.
 - **Endpoint and credential precedence is deliberate.** Key: pi's `deepseek` provider, then
   `DEEPSEEK_API_KEY`. Base URL: `PI_DEEPSEEK_BASE_URL`, then `DEEPSEEK_SEARCH_BASE_URL`, then

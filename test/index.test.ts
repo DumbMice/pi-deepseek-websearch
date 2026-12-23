@@ -9,6 +9,7 @@ import extension, {
 	errorHint,
 	fitQuery,
 	formatResult,
+	MAX_ORI_QUESTION_CHARS,
 	MAX_QUERY_CHARS,
 	PRICE_PER_SUCCESSFUL_REQUEST_USD,
 	retryDelayMs,
@@ -44,8 +45,7 @@ test("fitQuery: keeps filters when everything fits", () => {
 });
 
 test("fitQuery: keeps every filter and removes trailing words instead", () => {
-	const query =
-		"what is the current recommended way to configure a long running daemon process with systemd socket activation and restart limits and logging and how do I debug failures";
+	const query = "a ".repeat(MAX_QUERY_CHARS).trim();
 	const { query: built, dropped } = fitQuery(
 		base({
 			query,
@@ -67,7 +67,8 @@ test("fitQuery: keeps every filter and removes trailing words instead", () => {
 });
 
 test("fitQuery: a filter set that leaves no room for text fails before any request", async () => {
-	const domains = Array.from({ length: 6 }, (_, i) => `domain-${i}-with-a-long-name.example`);
+	const pad = "x".repeat(Math.ceil(MAX_QUERY_CHARS / 5));
+	const domains = Array.from({ length: 6 }, (_, i) => `domain-${i}-${pad}.example`);
 	const opts = base({ query: "anything", allowedDomains: domains, recency: "year" });
 	assert.throws(() => fitQuery(opts), /leaving no room for the search text/);
 
@@ -94,7 +95,7 @@ test("fitQuery: a filter set that leaves no room for text fails before any reque
 
 test("fitQuery: filters never push a fitting query over the limit", () => {
 	const { query, dropped } = fitQuery(
-		base({ query: "x ".repeat(60).trim(), allowedDomains: ["a.example"] }),
+		base({ query: "x ".repeat(Math.ceil(MAX_QUERY_CHARS / 2)).trim(), allowedDomains: ["a.example"] }),
 	);
 	assert.ok(chars(query) <= MAX_QUERY_CHARS);
 	assert.ok(dropped.length > 0);
@@ -509,9 +510,18 @@ test("deepseek_search: ori_question is cut by code point, never mid surrogate pa
 	const { search, ctx } = harness();
 	const stub = stubFetch(() => json({ results: [] }));
 	try {
-		await search.execute("t", { query: "q", ori_question: "a" + "\u{1F600}".repeat(200) }, undefined, undefined, ctx);
+		await search.execute(
+			"t",
+			{ query: "q", ori_question: "a" + "\u{1F600}".repeat(MAX_ORI_QUESTION_CHARS) },
+			undefined,
+			undefined,
+			ctx,
+		);
 		const sent = stub.calls[0]!.body.ori_question as string;
-		assert.ok(Array.from(sent).length <= 128, `ori_question is ${Array.from(sent).length} code points`);
+		assert.ok(
+			Array.from(sent).length <= MAX_ORI_QUESTION_CHARS,
+			`ori_question is ${Array.from(sent).length} code points`,
+		);
 		assert.doesNotMatch(sent, /[\uD800-\uDBFF]$/, "must not end on a lone high surrogate");
 	} finally {
 		stub.restore();
@@ -697,7 +707,7 @@ test("deepseek_fetch: a clamped max_chars is reported", async () => {
 test("fitQuery: trimming never leaves a dangling operator", () => {
 	const { query, dropped } = fitQuery({
 		...base(),
-		query: "a ".repeat(60).trim() + " site: example.com",
+		query: "a ".repeat(Math.ceil(MAX_QUERY_CHARS / 2)).trim() + " site: example.com",
 	});
 	assert.ok(!/(?:^|\s)(?:-|-?[a-z]+:)$/i.test(query), `dangling operator in ${JSON.stringify(query)}`);
 	assert.ok(query.length <= MAX_QUERY_CHARS);
@@ -705,22 +715,31 @@ test("fitQuery: trimming never leaves a dangling operator", () => {
 });
 
 test("fitQuery: quoted phrases are atomic, so trimming cannot unbalance quotes", () => {
-	const { query } = fitQuery({ ...base(), query: "word ".repeat(25) + '"alpha beta gamma"' });
+	const { query } = fitQuery({
+		...base(),
+		query: "word ".repeat(Math.ceil(MAX_QUERY_CHARS / 5)) + '"alpha beta gamma"',
+	});
 	assert.equal((query.match(/"/g) ?? []).length % 2, 0, `unbalanced quotes in ${JSON.stringify(query)}`);
 	assert.ok(!query.includes('"alpha beta') || query.includes('"alpha beta gamma"'));
 });
 
 test("fitQuery: a single tab that gets rewritten is reported", () => {
-	const { query, dropped } = fitQuery({ ...base(), query: "a\tb " + "c ".repeat(70).trim() });
+	const { query, dropped } = fitQuery({
+		...base(),
+		query: "a\tb " + "c ".repeat(Math.ceil(MAX_QUERY_CHARS / 2)).trim(),
+	});
 	assert.ok(!query.includes("\t"));
 	assert.ok(dropped.includes("query whitespace normalised"), JSON.stringify(dropped));
 });
 
-test("fitQuery: exactly 128 chars is left alone; 129 is trimmed", () => {
-	assert.deepEqual(fitQuery({ ...base(), query: "x".repeat(128) }).dropped, []);
-	assert.deepEqual(fitQuery({ ...base(), query: "x".repeat(128) }).query, "x".repeat(128));
-	const over = fitQuery({ ...base(), query: "x".repeat(129) });
-	assert.equal(Array.from(over.query).length, 128);
+test("fitQuery: exactly the limit is left alone; one more is trimmed", () => {
+	assert.deepEqual(fitQuery({ ...base(), query: "x".repeat(MAX_QUERY_CHARS) }).dropped, []);
+	assert.deepEqual(
+		fitQuery({ ...base(), query: "x".repeat(MAX_QUERY_CHARS) }).query,
+		"x".repeat(MAX_QUERY_CHARS),
+	);
+	const over = fitQuery({ ...base(), query: "x".repeat(MAX_QUERY_CHARS + 1) });
+	assert.equal(Array.from(over.query).length, MAX_QUERY_CHARS);
 	assert.ok(over.dropped.includes("query tail"));
 });
 
@@ -744,13 +763,16 @@ test("deepseek_search: a cut ori_question is reported in the output and details"
 	try {
 		const result = await search.execute(
 			"t",
-			{ query: "q", ori_question: "a" + "\u{1F600}".repeat(200) },
+			{ query: "q", ori_question: "a" + "\u{1F600}".repeat(MAX_ORI_QUESTION_CHARS) },
 			undefined,
 			undefined,
 			ctx,
 		);
 		assert.equal(result.details.oriQuestionTruncated, true);
-		assert.match(result.content[0].text, /ori_question: .* \(cut to 128 chars\)/);
+		assert.match(
+			result.content[0].text,
+			new RegExp(`ori_question: .* \\(cut to ${MAX_ORI_QUESTION_CHARS} chars\\)`),
+		);
 	} finally {
 		stub.restore();
 	}
@@ -825,14 +847,20 @@ test("deepseek_search: null and scalar results are counted as discarded, not ren
 /* --------------------------------------- round-3 review regressions and gaps */
 
 test("fitQuery: the code-point tail cut cannot leave an unbalanced quote", () => {
-	const { query, dropped } = fitQuery({ ...base(), query: '"' + "a".repeat(300) + '"' });
+	const { query, dropped } = fitQuery({
+		...base(),
+		query: '"' + "a".repeat(MAX_QUERY_CHARS + 200) + '"',
+	});
 	assert.equal(Array.from(query).length <= MAX_QUERY_CHARS, true);
 	assert.equal((query.match(/"/g) ?? []).length % 2, 0, `unbalanced quotes in ${JSON.stringify(query.slice(0, 20))}…`);
 	assert.ok(dropped.includes("query tail"));
 });
 
 test("fitQuery: whitespace inside a retained quoted phrase is not reported as normalised", () => {
-	const { query, dropped } = fitQuery({ ...base(), query: '"a\tb" ' + "word ".repeat(30).trim() });
+	const { query, dropped } = fitQuery({
+		...base(),
+		query: '"a\tb" ' + "word ".repeat(Math.ceil(MAX_QUERY_CHARS / 5)).trim(),
+	});
 	assert.ok(query.includes('"a\tb"'), "quoted phrase should survive intact");
 	assert.ok(!dropped.includes("query whitespace normalised"), JSON.stringify(dropped));
 });
@@ -909,13 +937,13 @@ test("deepseek_search: an over-long ori_question is no longer schema-rejected be
 	try {
 		const result = await search.execute(
 			"t",
-			{ query: "q", ori_question: "😀".repeat(300) },
+			{ query: "q", ori_question: "😀".repeat(MAX_ORI_QUESTION_CHARS + 1) },
 			undefined,
 			undefined,
 			ctx,
 		);
 		assert.equal(result.details.oriQuestionTruncated, true);
-		assert.equal(Array.from(stub.calls[0]!.body.ori_question).length, 128);
+		assert.equal(Array.from(stub.calls[0]!.body.ori_question).length, MAX_ORI_QUESTION_CHARS);
 	} finally {
 		stub.restore();
 	}
@@ -924,18 +952,21 @@ test("deepseek_search: an over-long ori_question is no longer schema-rejected be
 /* ------------------------------------- round-4 review regressions and gaps */
 
 test("fitQuery: a cut cannot leave a bare operator tail", () => {
-	for (const query of ["a".repeat(127) + "-b", "a".repeat(123) + "site:" + "b"]) {
+	for (const query of [
+		"a".repeat(MAX_QUERY_CHARS - 1) + "-b",
+		"a".repeat(MAX_QUERY_CHARS - 5) + "site:" + "b",
+	]) {
 		const { query: built } = fitQuery({ ...base(), query });
 		assert.ok(!/[-:]$/.test(built), `dangling operator in ${JSON.stringify(built.slice(-8))}`);
 		assert.ok(Array.from(built).length <= MAX_QUERY_CHARS);
 	}
 });
 
-test("fitQuery: quote parity holds when the 128th code point is itself a quote", () => {
+test("fitQuery: quote parity holds when the last code point is itself a quote", () => {
 	for (const query of [
-		"a".repeat(127) + '"b"',
-		'"' + "a".repeat(300) + '"',
-		'a "b c" ' + "d".repeat(200),
+		"a".repeat(MAX_QUERY_CHARS - 1) + '"b"',
+		'"' + "a".repeat(MAX_QUERY_CHARS + 200) + '"',
+		'a "b c" ' + "d".repeat(MAX_QUERY_CHARS + 100),
 	]) {
 		const { query: built } = fitQuery({ ...base(), query });
 		assert.equal(
@@ -1086,9 +1117,9 @@ test("deepseek_search: domain entries that would rewrite the query structure are
 
 /* ------------------------- final review: cut-with-filters and boundary paths */
 
-test("fitQuery: cutting an over-long token keeps the filters and stays within 128", () => {
+test("fitQuery: cutting an over-long token keeps the filters and stays within the limit", () => {
 	const { query, dropped } = fitQuery(
-		base({ query: "x".repeat(200), allowedDomains: ["a.example"], recency: "year" }),
+		base({ query: "x".repeat(MAX_QUERY_CHARS + 200), allowedDomains: ["a.example"], recency: "year" }),
 	);
 	assert.equal(chars(query), MAX_QUERY_CHARS);
 	assert.match(query, /site:a\.example/);
@@ -1097,7 +1128,7 @@ test("fitQuery: cutting an over-long token keeps the filters and stays within 12
 });
 
 test("fitQuery: the tail cut never leaves a dangling operator before the filters", () => {
-	const domain = "a".repeat(116);
+	const domain = "a".repeat(MAX_QUERY_CHARS - 12);
 	const { query } = fitQuery(base({ query: 'site:"foo bar"', allowedDomains: [domain] }));
 	const filterText = `site:${domain}`;
 	assert.ok(query.endsWith(filterText), `filters must survive: ${JSON.stringify(query.slice(-20))}`);
@@ -1108,7 +1139,8 @@ test("fitQuery: the tail cut never leaves a dangling operator before the filters
 });
 
 test("fitQuery: the no-room error reports the true filter cost and uses the singular form", () => {
-	const domains = Array.from({ length: 6 }, (_, i) => `domain-${i}-with-a-long-name.example`);
+	const pad = "x".repeat(Math.ceil(MAX_QUERY_CHARS / 5));
+	const domains = Array.from({ length: 6 }, (_, i) => `domain-${i}-${pad}.example`);
 	const filterText = domains.map((domain) => `site:${domain}`).join(" OR ");
 	const expected = chars(filterText) + 1; // plus the separating space
 	assert.throws(
@@ -1120,23 +1152,25 @@ test("fitQuery: the no-room error reports the true filter cost and uses the sing
 /* ----------------------- round-2 review: boundary budgets and empty results */
 
 test("fitQuery: a filter set leaving exactly one character of room is sent, not rejected", () => {
-	const domain = "a".repeat(121); // "site:" + 121 = 126; + separator = 127; room = 1
+	const domain = "a".repeat(MAX_QUERY_CHARS - 7); // filter text leaves room for one character
+	const filterText = `site:${domain}`;
 	const { query } = fitQuery(base({ query: "abc", allowedDomains: [domain] }));
 	assert.equal(chars(query), MAX_QUERY_CHARS);
-	assert.ok(query.endsWith(`site:${domain}`), "the filter must survive");
-	assert.equal(query.slice(0, query.length - 126 - 1), "a");
+	assert.ok(query.endsWith(filterText), "the filter must survive");
+	assert.equal(query.slice(0, query.length - filterText.length - 1), "a");
 });
 
 test("fitQuery: a filter set leaving no room throws with the true cost", () => {
-	const domain = "a".repeat(122); // 127 + separator = 128
+	const domain = "a".repeat(MAX_QUERY_CHARS - 6); // filter text plus separator fills the limit
 	assert.throws(
 		() => fitQuery(base({ query: "abc", allowedDomains: [domain] })),
-		/allowed_domains filter needs 128 characters/,
+		new RegExp(`allowed_domains filter needs ${MAX_QUERY_CHARS} characters`),
 	);
 });
 
 test("fitQuery: the plural error names each filter", () => {
-	const domains = Array.from({ length: 6 }, (_, i) => `domain-${i}-long.example`);
+	const pad = "x".repeat(Math.ceil(MAX_QUERY_CHARS / 5));
+	const domains = Array.from({ length: 6 }, (_, i) => `domain-${i}-${pad}.example`);
 	assert.throws(
 		() => fitQuery(base({ query: "abc", allowedDomains: domains, recency: "year" })),
 		/allowed_domains and recency filters need \d+ characters/,
@@ -1144,5 +1178,16 @@ test("fitQuery: the plural error names each filter", () => {
 });
 
 test("fitQuery: a query of only operators is rejected instead of sending an empty string", () => {
-	assert.throws(() => fitQuery(base({ query: "-".repeat(200) })), /no searchable text/);
+	assert.throws(() => fitQuery(base({ query: "-".repeat(MAX_QUERY_CHARS + 100) })), /no searchable text/);
+});
+
+test("fitQuery: the documented 10,000-character limit is accepted untrimmed", () => {
+	assert.equal(MAX_QUERY_CHARS, 10_000);
+	assert.equal(MAX_ORI_QUESTION_CHARS, 10_000, "ori_question shares the documented limit");
+	const query = "x".repeat(MAX_QUERY_CHARS);
+	const { query: built, dropped } = fitQuery(base({ query }));
+	assert.equal(built, query);
+	assert.deepEqual(dropped, []);
+	// A query that the previous 128-character limit would have trimmed now passes through.
+	assert.equal(fitQuery(base({ query: "q ".repeat(100).trim() })).dropped.length, 0);
 });
